@@ -18,6 +18,7 @@ option(BUILD_CU_TEST        "Build tests" ON)
 
 option(ENABLE_CU_PROFILE    "Enable profile utils" OFF)
 option(ENABLE_CU_TEST_UTILS "Enable test utils"    OFF)
+option(ENABLE_CU_LOG_UTILS  "Enable log utils"     OFF)
 
 if (PROJECT_IS_TOP_LEVEL)
     if (CMAKE_CXX_COMPILER_ID MATCHES "MSVC")
@@ -48,6 +49,7 @@ if (PROJECT_IS_TOP_LEVEL)
     set_property(GLOBAL PROPERTY USE_FOLDERS ON)
 endif()
 
+# Sources
 set(INTERFACE_HEADERS
     ${CMAKE_CURRENT_LIST_DIR}/include/cu/parsing-utils.hpp
     ${CMAKE_CURRENT_LIST_DIR}/include/cu/validation-utils.hpp
@@ -63,6 +65,7 @@ set(INTERFACE_HEADERS
     ${CMAKE_CURRENT_LIST_DIR}/include/cu/string-utils.hpp
     ${CMAKE_CURRENT_LIST_DIR}/include/cu/id-utils.hpp
     ${CMAKE_CURRENT_LIST_DIR}/include/cu/template-utils.hpp
+    ${CMAKE_CURRENT_LIST_DIR}/include/cu/log-utils.hpp
 )
 
 if (ENABLE_CU_TEST_UTILS)
@@ -76,41 +79,23 @@ set(IMPLEMENTATION
     include/cu/code-generators/cli-parsers.h
     include/cu/code-generators/macro-helpers.h
     include/cu/code-generators/enum-generator.h
+    include/cu/code-generators/log-config-descr.h
     src/log-utils.cpp
     src/profile-utils.cpp
 )
 
-include(FetchContent)
-FetchContent_Declare(
-    mINI
-    GIT_REPOSITORY https://github.com/metayeti/mINI.git
-    GIT_TAG        52b66e987cb56171dc91d96115cdf094b6e4d7a0 # 0.9.18
-)
-FetchContent_MakeAvailable(mINI)
+include(cmake/MJsonEnumExtention.cmake)
 
-# googletest
-if (ENABLE_CU_TEST_UTILS OR BUILD_CU_TEST)
-    if (NOT TARGET gtest)
-        FetchContent_Declare(
-            googletest
-            GIT_REPOSITORY https://github.com/google/googletest.git
-            GIT_TAG        52eb8108c5bdec04579160ae17225d66034bd723 # v1.17.0
-        )
-        FetchContent_MakeAvailable(googletest)
-        set_property(TARGET gmock gmock_main gtest gtest_main PROPERTY FOLDER "externals")
-    endif()
-endif()
-
-# MacroJson
-if (NOT TARGET MacroJSON)
-    FetchContent_Declare(
-        MacroJSON
-        GIT_REPOSITORY https://github.com/JUSTSCIENCE0/MacroJSON.git
-        GIT_TAG        40e5865388766852b8f53065a4aee413902cc608 # ver-0.4.1
+if (ENABLE_CU_LOG_UTILS)
+    macrojson_generate_header_cu_ex(
+        cu/code-generators/log-config-descr.h
+        cu/log-config.hpp
+        TRUE
     )
-    FetchContent_MakeAvailable(MacroJSON)
-    set_property(TARGET MacroJSON PROPERTY FOLDER "externals")
-endif()
+    set(IMPLEMENTATION
+        ${IMPLEMENTATION}
+        generated/cu/log-config.hpp)
+endif(ENABLE_CU_LOG_UTILS)
 
 add_library(common-utils STATIC)
 target_sources(common-utils
@@ -134,13 +119,21 @@ if (CMAKE_CXX_COMPILER_ID MATCHES "MSVC")
     source_group("External" FILES ${EXTERNAL})
 endif() # MSVC
 
+# Beautify
 source_group("Interface" FILES ${INTERFACE_HEADERS})
 source_group("Implementation" FILES ${IMPLEMENTATION})
 
+# Include directories
 target_include_directories(common-utils
     PUBLIC
         include/
 )
+if (ENABLE_CU_LOG_UTILS)
+    target_include_directories(common-utils
+        PUBLIC
+            generated/
+    )
+endif(ENABLE_CU_LOG_UTILS)
 
 # CPU identifiers
 message(STATUS "CPU Architecture - ${CMAKE_SYSTEM_PROCESSOR}")
@@ -194,12 +187,59 @@ function(target_interface_group target_name)
 endfunction()
 
 # External libraries
+include(FetchContent)
+
+#  googletest
+if (ENABLE_CU_TEST_UTILS OR BUILD_CU_TEST)
+    if (NOT TARGET GTest)
+        FetchContent_Declare(
+            googletest
+            GIT_REPOSITORY https://github.com/google/googletest.git
+            GIT_TAG        52eb8108c5bdec04579160ae17225d66034bd723 # v1.17.0
+        )
+        FetchContent_MakeAvailable(googletest)
+        set_property(TARGET gmock gmock_main gtest gtest_main PROPERTY FOLDER "externals")
+    endif()
+endif()
+if (ENABLE_CU_TEST_UTILS)
+    target_link_libraries(common-utils
+        PUBLIC
+            GTest::gtest
+    )
+endif(ENABLE_CU_TEST_UTILS)
+
+# MacroJson
+if (NOT TARGET MacroJSON)
+    FetchContent_Declare(
+        MacroJSON
+        GIT_REPOSITORY https://github.com/JUSTSCIENCE0/MacroJSON.git
+        GIT_TAG        40e5865388766852b8f53065a4aee413902cc608 # ver-0.4.1
+    )
+    FetchContent_MakeAvailable(MacroJSON)
+    set_property(TARGET MacroJSON PROPERTY FOLDER "externals")
+endif()
 target_link_libraries(common-utils
     PUBLIC
         MacroJSON
 )
-include(cmake/MJsonEnumExtention.cmake)
 
+if (ENABLE_CU_LOG_UTILS)
+    if (NOT TARGET quill)
+        FetchContent_Declare(
+            quill
+            GIT_REPOSITORY https://github.com/odygrd/quill.git
+            GIT_TAG        0c8aa0e4768e74c304cb5cb00da17560412cf416 # v14.1.0
+        )
+        FetchContent_MakeAvailable(quill)
+        set_property(TARGET quill PROPERTY FOLDER "externals")
+    endif()
+    target_link_libraries(common-utils
+        PUBLIC
+            quill
+    )
+endif()
+
+# subdirectories
 if (BUILD_CU_APPS)
     add_subdirectory(apps)
 endif(BUILD_CU_APPS)
@@ -208,14 +248,15 @@ if (BUILD_CU_TEST)
     add_subdirectory(tests)
 endif(BUILD_CU_TEST)
 
+# compiler definitions
 if (ENABLE_CU_PROFILE)
     target_compile_definitions(common-utils PUBLIC ENABLE_CU_PROFILE=1)
 endif(ENABLE_CU_PROFILE)
 
 if (ENABLE_CU_TEST_UTILS)
     target_compile_definitions(common-utils PUBLIC ENABLE_CU_TEST_UTILS=1)
-    target_link_libraries(common-utils
-        PUBLIC
-            GTest::gtest
-    )
 endif(ENABLE_CU_TEST_UTILS)
+
+if (ENABLE_CU_LOG_UTILS)
+    target_compile_definitions(common-utils PUBLIC ENABLE_CU_LOG_UTILS=1)
+endif(ENABLE_CU_LOG_UTILS)
