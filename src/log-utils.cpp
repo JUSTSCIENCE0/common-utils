@@ -3,19 +3,20 @@
 //
 // License: MIT
 
-#define QUILL_DISABLE_NON_PREFIXED_MACROS
-
 #include <cu/log-utils.hpp>
 
 #ifdef ENABLE_CU_LOG_UTILS
 
-#include <cu/log-config.hpp>
+#include <quill/Backend.h>
+#include <quill/Frontend.h>
+#include <quill/sinks/ConsoleSink.h>
 
-#include "quill/LogMacros.h"
-#include "quill/Logger.h"
-
-namespace CU {
-
-}
+namespace CU::PrivateImplementation {
+    quill::Logger* g_logger = [] {
+        quill::Backend::start();
+        auto sink = quill::Frontend::create_or_get_sink<quill::ConsoleSink>("common-utils-console");
+        return quill::Frontend::create_or_get_logger("common-utils", sink);
+    }();
+} // namespace CU::PrivateImplementation
 
 #endif // ENABLE_CU_LOG_UTILS

@@ -3,16 +3,42 @@
 //
 // License: MIT
 
+#pragma once
+
 #ifdef ENABLE_CU_LOG_UTILS
 
-#define CU_LOG_ERROR(format, ...)
-#define CU_LOG_INFO(format, ...)
-#define CU_LOG_TRACE(format, ...)
+#include <cu/log-config.hpp>
 
-#if !defined(CU_LOG_DISABLE_SHORT_MACROS)
-#  define LOGE(format, ...) CU_LOG_ERROR(format, ##__VA_ARGS__)
-#  define LOGI(format, ...) CU_LOG_INFO(format, ##__VA_ARGS__)
-#  define LOGT(format, ...) CU_LOG_TRACE(format, ##__VA_ARGS__)
+#ifndef QUILL_DISABLE_NON_PREFIXED_MACROS
+#  define QUILL_DISABLE_NON_PREFIXED_MACROS
 #endif
+#include <quill/LogMacros.h>
+#include <quill/Logger.h>
+
+namespace CU::PrivateImplementation {
+    extern quill::Logger* g_logger;
+}
+
+#define CU_LOG_IMPL(log_macro, ...) do { \
+    if (CU::PrivateImplementation::g_logger) { \
+        log_macro(CU::PrivateImplementation::g_logger, __VA_ARGS__); \
+    } \
+} while (0)
+
+#define CU_LOG_ERROR(...) CU_LOG_IMPL(QUILL_LOG_ERROR, __VA_ARGS__)
+#define CU_LOG_INFO(...)  CU_LOG_IMPL(QUILL_LOG_INFO, __VA_ARGS__)
+#define CU_LOG_TRACE(...) CU_LOG_IMPL(QUILL_LOG_TRACE_L1, __VA_ARGS__)
+
+#else
+
+#define CU_LOG_ERROR(...)
+#define CU_LOG_INFO(...)
+#define CU_LOG_TRACE(...)
 
 #endif // ENABLE_CU_LOG_UTILS
+
+#if !defined(CU_LOG_DISABLE_SHORT_MACROS)
+#  define LOGE(...) CU_LOG_ERROR(__VA_ARGS__)
+#  define LOGI(...) CU_LOG_INFO(__VA_ARGS__)
+#  define LOGT(...) CU_LOG_TRACE(__VA_ARGS__)
+#endif
