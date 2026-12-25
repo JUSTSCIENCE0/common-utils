@@ -213,7 +213,7 @@ if (NOT TARGET MacroJSON)
     FetchContent_Declare(
         MacroJSON
         GIT_REPOSITORY https://github.com/JUSTSCIENCE0/MacroJSON.git
-        GIT_TAG        40e5865388766852b8f53065a4aee413902cc608 # ver-0.4.1
+        GIT_TAG        1575022007fb4cb0f9b3b71107c72ec02454394f # master
     )
     FetchContent_MakeAvailable(MacroJSON)
     set_property(TARGET MacroJSON PROPERTY FOLDER "externals")
