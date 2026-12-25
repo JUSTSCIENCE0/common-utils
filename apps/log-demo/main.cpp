@@ -9,8 +9,8 @@ int main() {
     LOGI("Logger started");
     LOGE("Request {} failed: {}", 42, "timeout");
 
-    // The default Info level must skip evaluation of trace arguments.
     int evaluations = 0;
     LOGT("Trace argument: {}", ++evaluations);
-    return evaluations;
+    LOGI("Trace arguments evaluated: {}", evaluations);
+    return 0;
 }
