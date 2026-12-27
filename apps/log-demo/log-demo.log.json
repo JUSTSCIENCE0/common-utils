@@ -2,12 +2,14 @@
     "loggers": [
         {
             "output": "console",
-            "level": "info"
+            "level": "info",
+            "format": "[%(log_level)] %(message)"
         },
         {
             "output": "file",
             "level": "error",
-            "file_path": "/var/log/myapp.log"
+            "file_path": "/var/log/myapp.log",
+            "format": "%(time) [%(log_level)] %(short_source_location) %(message)"
         },
         {
             "output": "custom_output_name",

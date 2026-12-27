@@ -11,6 +11,7 @@
 
 #include <quill/Backend.h>
 #include <quill/Frontend.h>
+#include <quill/backend/PatternFormatter.h>
 #include <quill/sinks/ConsoleSink.h>
 #include <quill/sinks/FileSink.h>
 
@@ -52,6 +53,23 @@ namespace CU::PrivateImplementation {
 #endif
     }
 
+    static std::optional<quill::PatternFormatterOptions> get_log_format(const CULoggerConfig& entry) {
+        if (!entry.format || entry.format->empty()) {
+            return std::nullopt;
+        }
+
+        quill::PatternFormatterOptions options{*entry.format};
+        try {
+            // Validate before Quill constructs the sink formatter on the backend thread.
+            quill::PatternFormatter formatter{options};
+        } catch (const quill::QuillError& error) {
+            std::cerr << "Invalid log format for " << entry.output << ": " << error.what()
+                      << "; using default format\n";
+            return std::nullopt;
+        }
+        return options;
+    }
+
     static quill::Logger* init_logger() try {
         auto config_path = get_current_module_path();
         config_path.replace_extension(".log.json");
@@ -76,15 +94,19 @@ namespace CU::PrivateImplementation {
             std::shared_ptr<quill::Sink> sink;
             try {
                 if (entry.output == "console") {
-                    sink = quill::Frontend::create_or_get_sink<quill::ConsoleSink>("common-utils-console");
+                    quill::ConsoleSinkConfig options;
+                    options.set_override_pattern_formatter_options(get_log_format(entry));
+                    sink = quill::Frontend::create_or_get_sink<quill::ConsoleSink>("common-utils-console", options);
                 }
                 else if (entry.output == "file") {
                     if (!entry.file_path || entry.file_path->empty()) {
                         std::cerr << "Missing file_path for file log output\n";
                         continue;
                     }
+                    quill::FileSinkConfig options;
+                    options.set_override_pattern_formatter_options(get_log_format(entry));
                     sink = quill::Frontend::create_or_get_sink<quill::FileSink>(
-                        config_path.parent_path() / *entry.file_path);
+                        config_path.parent_path() / *entry.file_path, options);
                 }
                 else {
                     std::cerr << "Unsupported log output: " << entry.output << '\n';

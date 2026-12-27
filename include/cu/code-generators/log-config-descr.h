@@ -18,6 +18,8 @@ MJSON_OBJECT_END(CULogCustomOption)
 MJSON_OBJECT_BEGIN(CULoggerConfig, "Logger Configuration", nullptr)
     MJSON_FIELD(std::string, output, "Output", "Console, file, or custom output name")
     MJSON_FIELD(CULogLevel, level, "Level", "Minimum log level")
+    MJSON_FIELD(std::optional<std::string>, format, "Format",
+        "Quill log line pattern, e.g. %(time) [%(log_level)] %(message)")
     MJSON_FIELD(std::optional<std::string>, file_path, "File Path", "Path for file output")
     MJSON_FIELD(std::optional<std::vector<CULogCustomOption>>, custom_options,
         "Custom Options", "Options for a custom output")
