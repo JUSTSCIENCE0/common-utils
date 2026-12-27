@@ -8,7 +8,7 @@
         {
             "output": "file",
             "level": "error",
-            "file_path": "/var/log/myapp.log",
+            "file_path": "logs/%(exe)_%(date)_%(time)_%(pid).log",
             "format": "%(time) [%(log_level)] %(short_source_location) %(message)"
         },
         {

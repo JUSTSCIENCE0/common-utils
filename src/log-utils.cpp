@@ -16,7 +16,10 @@
 #include <quill/sinks/FileSink.h>
 
 #include <algorithm>
+#include <ctime>
 #include <iostream>
+#include <stdexcept>
+#include <string_view>
 #include <unordered_set>
 
 namespace CU::PrivateImplementation {
@@ -70,8 +73,63 @@ namespace CU::PrivateImplementation {
         return options;
     }
 
+    static inline std::filesystem::path expand_log_path(
+            std::string_view pattern, const std::filesystem::path& module_name) {
+        if (pattern.find("%(") == std::string_view::npos) {
+            return pattern;
+        }
+
+        const auto now = std::time(nullptr);
+        std::tm local{};
+#ifdef _WIN32
+        const auto pid = GetCurrentProcessId();
+        if (localtime_s(&local, &now) != 0) {
+#else
+        const auto pid = getpid();
+        if (!localtime_r(&now, &local)) {
+#endif
+            throw std::runtime_error("Cannot determine local time");
+        }
+
+        char date[11], time[9];
+        if (!std::strftime(date, sizeof(date), "%Y-%m-%d", &local) ||
+            !std::strftime(time, sizeof(time), "%H-%M-%S", &local)) {
+            throw std::runtime_error("Cannot format log timestamp");
+        }
+
+        std::filesystem::path result;
+        while (!pattern.empty()) {
+            const auto pos = pattern.find("%(");
+            result += pattern.substr(0, pos);
+            if (pos == std::string_view::npos) {
+                break;
+            }
+            pattern.remove_prefix(pos);
+            const auto end = pattern.find(')');
+            if (end == std::string_view::npos) {
+                result += pattern;
+                break;
+            }
+            const auto token = pattern.substr(0, end + 1);
+            if (token == "%(exe)") {
+                result += module_name;
+            } else if (token == "%(date)") {
+                result += date;
+            } else if (token == "%(time)") {
+                result += time;
+            } else if (token == "%(pid)" || token == "%(process_id)") {
+                result += std::to_string(pid);
+            } else {
+                result += token;
+            }
+            pattern.remove_prefix(token.size());
+        }
+        return result;
+    }
+
     static quill::Logger* init_logger() try {
         auto config_path = get_current_module_path();
+        const auto module_name = config_path.stem();
         config_path.replace_extension(".log.json");
 
         const auto config = read_log_config(config_path);
@@ -106,7 +164,7 @@ namespace CU::PrivateImplementation {
                     quill::FileSinkConfig options;
                     options.set_override_pattern_formatter_options(get_log_format(entry));
                     sink = quill::Frontend::create_or_get_sink<quill::FileSink>(
-                        config_path.parent_path() / *entry.file_path, options);
+                        config_path.parent_path() / expand_log_path(*entry.file_path, module_name), options);
                 }
                 else {
                     std::cerr << "Unsupported log output: " << entry.output << '\n';
