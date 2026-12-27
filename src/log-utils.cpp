@@ -45,14 +45,11 @@ namespace CU::PrivateImplementation {
             std::cerr << path << ": " << (error.empty() ? "Cannot read log configuration" : error) << '\n';
         }
 
-        return {
-            .loggers = {
-                CULoggerConfig{
-                    .output    = "console",
-                    .level     = E_LOG_LEVEL_INFO
-                }
-            }
-        };
+#ifdef CU_LOG_OVERWRITE_DEFAULT_CONFIG
+        return CU::get_default_log_config();
+#else
+        return {};
+#endif
     }
 
     static quill::Logger* init_logger() try {

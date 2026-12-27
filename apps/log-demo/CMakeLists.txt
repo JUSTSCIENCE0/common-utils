@@ -18,3 +18,13 @@ target_link_libraries(log-demo
 
 set_property(TARGET log-demo PROPERTY FOLDER "apps")
 target_interface_group(common-utils)
+
+add_custom_target(log-demo-config
+    COMMAND ${CMAKE_COMMAND} -E make_directory "$<TARGET_FILE_DIR:log-demo>"
+    COMMAND ${CMAKE_COMMAND} -E copy_if_different
+            "${CMAKE_CURRENT_SOURCE_DIR}/log-demo.log.json"
+            "$<TARGET_FILE_DIR:log-demo>/log-demo.log.json"
+    COMMENT "Copying log-demo.log.json to the executable directory"
+    VERBATIM
+)
+add_dependencies(log-demo log-demo-config)

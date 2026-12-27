@@ -1,0 +1,23 @@
+{
+    "loggers": [
+        {
+            "output": "console",
+            "level": "info"
+        },
+        {
+            "output": "file",
+            "level": "error",
+            "file_path": "/var/log/myapp.log"
+        },
+        {
+            "output": "custom_output_name",
+            "level": "trace",
+            "custom_options": [
+                {
+                    "name": "option1",
+                    "value": "value1"
+                }
+            ]
+        }
+    ]
+}

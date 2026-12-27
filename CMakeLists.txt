@@ -20,6 +20,9 @@ option(ENABLE_CU_PROFILE    "Enable profile utils" OFF)
 option(ENABLE_CU_TEST_UTILS "Enable test utils"    OFF)
 option(ENABLE_CU_LOG_UTILS  "Enable log utils"     OFF)
 
+option(CU_LOG_OVERWRITE_DEFAULT_CONFIG
+    "Require the application to define CU::get_default_log_config()" OFF)
+
 if (PROJECT_IS_TOP_LEVEL)
     if (CMAKE_CXX_COMPILER_ID MATCHES "MSVC")
         add_compile_options(
@@ -259,4 +262,7 @@ endif(ENABLE_CU_TEST_UTILS)
 
 if (ENABLE_CU_LOG_UTILS)
     target_compile_definitions(common-utils PUBLIC ENABLE_CU_LOG_UTILS=1)
+    if (CU_LOG_OVERWRITE_DEFAULT_CONFIG)
+        target_compile_definitions(common-utils PUBLIC CU_LOG_OVERWRITE_DEFAULT_CONFIG=1)
+    endif()
 endif(ENABLE_CU_LOG_UTILS)

@@ -9,6 +9,13 @@
 
 #include <cu/log-config.hpp>
 
+#ifdef CU_LOG_OVERWRITE_DEFAULT_CONFIG
+namespace CU {
+    // Define once in the application. Called during logger initialization if no valid config is available.
+    CULogConfig get_default_log_config();
+}
+#endif
+
 #ifndef QUILL_DISABLE_NON_PREFIXED_MACROS
 #  define QUILL_DISABLE_NON_PREFIXED_MACROS
 #endif
