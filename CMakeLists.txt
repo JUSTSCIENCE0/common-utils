@@ -227,18 +227,18 @@ target_link_libraries(common-utils
 )
 
 if (ENABLE_CU_LOG_UTILS)
-    if (NOT TARGET quill)
+    if (NOT TARGET spdlog::spdlog)
         FetchContent_Declare(
-            quill
-            GIT_REPOSITORY https://github.com/odygrd/quill.git
-            GIT_TAG        0c8aa0e4768e74c304cb5cb00da17560412cf416 # v14.1.0
+            spdlog
+            GIT_REPOSITORY https://github.com/gabime/spdlog.git
+            GIT_TAG        79524ddd08a4ec981b7fea76afd08ee05f83755d # v1.17.0
         )
-        FetchContent_MakeAvailable(quill)
-        set_property(TARGET quill PROPERTY FOLDER "externals")
+        FetchContent_MakeAvailable(spdlog)
+        set_property(TARGET spdlog PROPERTY FOLDER "externals")
     endif()
     target_link_libraries(common-utils
         PUBLIC
-            quill
+            spdlog::spdlog
     )
 endif()
 

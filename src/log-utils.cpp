@@ -9,11 +9,10 @@
 
 #include <cu/file-utils.hpp>
 
-#include <quill/Backend.h>
-#include <quill/Frontend.h>
-#include <quill/backend/PatternFormatter.h>
-#include <quill/sinks/ConsoleSink.h>
-#include <quill/sinks/FileSink.h>
+#include <spdlog/async_logger.h>
+#include <spdlog/details/thread_pool.h>
+#include <spdlog/sinks/basic_file_sink.h>
+#include <spdlog/sinks/stdout_sinks.h>
 
 #include <algorithm>
 #include <ctime>
@@ -23,18 +22,17 @@
 #include <unordered_set>
 
 namespace CU::PrivateImplementation {
-    static quill::LogLevel to_quill_level(CULogLevel level) {
+    static spdlog::level::level_enum to_spdlog_level(CULogLevel level) {
         switch (level) {
             case E_LOG_LEVEL_ERROR:
-                return quill::LogLevel::Error;
+                return spdlog::level::err;
             case E_LOG_LEVEL_INFO:
-                return quill::LogLevel::Info;
+                return spdlog::level::info;
             case E_LOG_LEVEL_TRACE:
-                return quill::LogLevel::TraceL1;
+                return spdlog::level::trace;
             case E_LOG_LEVEL_OFF:
-                return quill::LogLevel::None;
             default:
-                return quill::LogLevel::None;
+                return spdlog::level::off;
         }
     }
 
@@ -54,23 +52,6 @@ namespace CU::PrivateImplementation {
 #else
         return {};
 #endif
-    }
-
-    static std::optional<quill::PatternFormatterOptions> get_log_format(const CULoggerConfig& entry) {
-        if (!entry.format || entry.format->empty()) {
-            return std::nullopt;
-        }
-
-        quill::PatternFormatterOptions options{*entry.format};
-        try {
-            // Validate before Quill constructs the sink formatter on the backend thread.
-            quill::PatternFormatter formatter{options};
-        } catch (const quill::QuillError& error) {
-            std::cerr << "Invalid log format for " << entry.output << ": " << error.what()
-                      << "; using default format\n";
-            return std::nullopt;
-        }
-        return options;
     }
 
     static inline std::filesystem::path expand_log_path(
@@ -127,7 +108,7 @@ namespace CU::PrivateImplementation {
         return result;
     }
 
-    static quill::Logger* init_logger() try {
+    static spdlog::logger* init_logger() try {
         auto config_path = get_current_module_path();
         const auto module_name = config_path.stem();
         config_path.replace_extension(".log.json");
@@ -135,8 +116,8 @@ namespace CU::PrivateImplementation {
         const auto config = read_log_config(config_path);
 
         std::unordered_set<std::string> outputs;
-        std::vector<std::shared_ptr<quill::Sink>> sinks;
-        auto level = quill::LogLevel::None;
+        std::vector<spdlog::sink_ptr> sinks;
+        auto level = spdlog::level::off;
 
         for (const auto& entry : config.loggers) {
             if (!outputs.insert(entry.output).second) {
@@ -144,38 +125,37 @@ namespace CU::PrivateImplementation {
                 continue;
             }
 
-            const auto threshold = to_quill_level(entry.level);
-            if (threshold == quill::LogLevel::None) {
+            const auto threshold = to_spdlog_level(entry.level);
+            if (threshold == spdlog::level::off) {
                 continue;
             }
 
-            std::shared_ptr<quill::Sink> sink;
+            spdlog::sink_ptr sink;
             try {
                 if (entry.output == "console") {
-                    quill::ConsoleSinkConfig options;
-                    options.set_override_pattern_formatter_options(get_log_format(entry));
-                    sink = quill::Frontend::create_or_get_sink<quill::ConsoleSink>("common-utils-console", options);
+                    sink = std::make_shared<spdlog::sinks::stdout_sink_mt>();
                 }
                 else if (entry.output == "file") {
                     if (!entry.file_path || entry.file_path->empty()) {
                         std::cerr << "Missing file_path for file log output\n";
                         continue;
                     }
-                    quill::FileSinkConfig options;
-                    options.set_override_pattern_formatter_options(get_log_format(entry));
-                    sink = quill::Frontend::create_or_get_sink<quill::FileSink>(
-                        config_path.parent_path() / expand_log_path(*entry.file_path, module_name), options);
+                    const auto path = config_path.parent_path() / expand_log_path(*entry.file_path, module_name);
+                    sink = std::make_shared<spdlog::sinks::basic_file_sink_mt>(path.string());
                 }
                 else {
                     std::cerr << "Unsupported log output: " << entry.output << '\n';
                     continue;
+                }
+                if (entry.format && !entry.format->empty()) {
+                    sink->set_pattern(*entry.format);
                 }
             } catch (const std::exception& error) {
                 std::cerr << "Cannot initialize log output " << entry.output << ": " << error.what() << '\n';
                 continue;
             }
 
-            sink->set_log_level_filter(threshold);
+            sink->set_level(threshold);
             sinks.push_back(std::move(sink));
             level = std::min(level, threshold);
         }
@@ -184,16 +164,18 @@ namespace CU::PrivateImplementation {
             return nullptr;
         }
 
-        quill::Backend::start();
-        auto* logger = quill::Frontend::create_or_get_logger("common-utils", std::move(sinks));
-        logger->set_log_level(level);
-        return logger;
+        // async_logger keeps only a weak reference to its module's pool.
+        static auto pool = std::make_shared<spdlog::details::thread_pool>(8192, 1);
+        static auto logger = std::make_shared<spdlog::async_logger>(
+            "common-utils", sinks.begin(), sinks.end(), pool, spdlog::async_overflow_policy::block);
+        logger->set_level(level);
+        return logger.get();
     } catch (const std::exception& error) {
         std::cerr << "Cannot initialize logger: " << error.what() << '\n';
         return nullptr;
     }
 
-    quill::Logger* g_logger = init_logger();
+    spdlog::logger* g_logger = init_logger();
 } // namespace CU::PrivateImplementation
 
 #endif // ENABLE_CU_LOG_UTILS
