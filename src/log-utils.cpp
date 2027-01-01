@@ -41,9 +41,8 @@ namespace CU::PrivateImplementation {
         if (std::filesystem::exists(path)) {
             CULogConfig config;
             std::string error;
-            if (macrojson::E_MJSON_OK == macrojson::json_file_to_object(path, config, error)) {
+            if (macrojson::E_MJSON_OK == macrojson::json_file_to_object(path, config, error))
                 return config;
-            }
 
             std::cerr << path << ": " << (error.empty() ? "Cannot read log configuration" : error) << '\n';
         }
@@ -57,9 +56,8 @@ namespace CU::PrivateImplementation {
 
     static inline std::filesystem::path expand_log_path(
             std::string_view pattern, const std::filesystem::path& module_name) {
-        if (pattern.find("%(") == std::string_view::npos) {
+        if (pattern.find("%(") == std::string_view::npos)
             return pattern;
-        }
 
         const auto now = std::time(nullptr);
         std::tm local{};
@@ -75,17 +73,15 @@ namespace CU::PrivateImplementation {
 
         char date[11], time[9];
         if (!std::strftime(date, sizeof(date), "%Y-%m-%d", &local) ||
-            !std::strftime(time, sizeof(time), "%H-%M-%S", &local)) {
+            !std::strftime(time, sizeof(time), "%H-%M-%S", &local))
             throw std::runtime_error("Cannot format log timestamp");
-        }
 
         std::filesystem::path result;
         while (!pattern.empty()) {
             const auto pos = pattern.find("%(");
             result += pattern.substr(0, pos);
-            if (pos == std::string_view::npos) {
+            if (pos == std::string_view::npos)
                 break;
-            }
             pattern.remove_prefix(pos);
             const auto end = pattern.find(')');
             if (end == std::string_view::npos) {
@@ -93,17 +89,16 @@ namespace CU::PrivateImplementation {
                 break;
             }
             const auto token = pattern.substr(0, end + 1);
-            if (token == "%(exe)") {
+            if (token == "%(exe)")
                 result += module_name;
-            } else if (token == "%(date)") {
+            else if (token == "%(date)")
                 result += date;
-            } else if (token == "%(time)") {
+            else if (token == "%(time)")
                 result += time;
-            } else if (token == "%(pid)" || token == "%(process_id)") {
+            else if (token == "%(pid)" || token == "%(process_id)")
                 result += std::to_string(pid);
-            } else {
+            else
                 result += token;
-            }
             pattern.remove_prefix(token.size());
         }
         return result;
@@ -133,31 +128,29 @@ namespace CU::PrivateImplementation {
             }
 
             const auto threshold = to_spdlog_level(entry.level);
-            if (threshold == spdlog::level::off) {
+            if (threshold == spdlog::level::off)
                 continue;
-            }
 
             spdlog::sink_ptr sink;
             try {
-                if (entry.output == "console") {
+                if (entry.output == "console")
                     sink = std::make_shared<spdlog::sinks::stdout_sink_mt>();
-                }
                 else if (entry.output == "file") {
-                    if (!entry.file_path || entry.file_path->empty()) {
+                    if (!entry.file_path.has_value() || entry.file_path.value().empty()) {
                         std::cerr << "Missing file_path for file log output\n";
                         continue;
                     }
-                    const auto path = config_path.parent_path() / expand_log_path(*entry.file_path, module_name);
+                    const auto path = config_path.parent_path() / expand_log_path(entry.file_path.value(), module_name);
                     sink = std::make_shared<spdlog::sinks::basic_file_sink_mt>(path.string());
                 }
                 else {
                     std::cerr << "Unsupported log output: " << entry.output << '\n';
                     continue;
                 }
-                if (entry.format && !entry.format->empty()) {
-                    sink->set_pattern(*entry.format);
+                if (entry.format.has_value() && !entry.format.value().empty())
+                    sink->set_pattern(log_pattern(entry.format.value()));
                 }
-            } catch (const std::exception& error) {
+            catch (const std::exception& error) {
                 std::cerr << "Cannot initialize log output " << entry.output << ": " << error.what() << '\n';
                 continue;
             }
@@ -167,17 +160,17 @@ namespace CU::PrivateImplementation {
             level = std::max(level, entry.level);
         }
 
-        if (sinks.empty()) {
+        if (sinks.empty())
             return {};
-        }
 
         // async_logger keeps only a weak reference to its module's pool.
         auto pool = std::make_shared<spdlog::details::thread_pool>(8192, 1);
         auto logger = std::make_shared<spdlog::async_logger>(
             "common-utils", sinks.begin(), sinks.end(), pool, spdlog::async_overflow_policy::block);
         logger->set_level(to_spdlog_level(level));
-        return {std::move(pool), std::move(logger), level};
-    } catch (const std::exception& error) {
+        return { std::move(pool), std::move(logger), level };
+    }
+    catch (const std::exception& error) {
         std::cerr << "Cannot initialize logger: " << error.what() << '\n';
         return {};
     }
@@ -202,7 +195,8 @@ namespace CU::PrivateImplementation {
         spdlog::memory_buf_t message;
         try {
             std::vformat_to(std::back_inserter(message), format, args);
-        } catch (const std::exception& error) {
+        }
+        catch (const std::exception& error) {
             std::cerr << "Cannot format log message: " << error.what() << '\n';
             return;
         }
