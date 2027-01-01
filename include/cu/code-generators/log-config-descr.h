@@ -19,9 +19,27 @@ MJSON_OBJECT_BEGIN(CULoggerConfig, "Logger Configuration", nullptr)
     MJSON_FIELD(std::string, output, "Output", "Console, file, or custom output name")
     MJSON_FIELD(CULogLevel, level, "Level", "Minimum log level")
     MJSON_FIELD(std::optional<std::string>, format, "Format",
-        "Log line pattern, e.g. %H:%M:%S.%F [%l] %v")
+        "Log line pattern, e.g. %(time) [%(log_level)] %(short_source_location) %(message)\n"
+        "%(time) - local time (HH:MM:SS.nnnnnnnnn)\n"
+        "%(log_level) - log level name\n"
+        "%(log_level_short_code) - single-letter log level\n"
+        "%(message) - formatted message text\n"
+        "%(thread_id) - ID of the thread that logged the message\n"
+        "%(process_id) - process ID\n"
+        "%(logger) - logger name\n"
+        "%(file_name) - source file name without directories\n"
+        "%(full_path) - source file path as supplied by the compiler\n"
+        "%(line_number) - source line number\n"
+        "%(function_name) - calling function name\n"
+        "%(short_source_location) - source file name and line (file:line)\n"
+        "%(source_location) - source file path and line (path:line)\n"
+        "%% - literal percent sign")
     MJSON_FIELD(std::optional<std::string>, file_path, "File Path",
-        "Path with %(exe) (module name without extension), %(date) (YYYY-MM-DD), %(time) (HH-MM-SS), %(pid) at logger startup")
+        "Log file path, relative to the module directory unless absolute. Expanded at logger startup:\n"
+        "%(exe) - module name without extension\n"
+        "%(date) - local date (YYYY-MM-DD)\n"
+        "%(time) - local time (HH-MM-SS)\n"
+        "%(pid) or %(process_id) - process ID")
     MJSON_FIELD(std::optional<std::vector<CULogCustomOption>>, custom_options,
         "Custom Options", "Options for a custom output")
 MJSON_OBJECT_END(CULoggerConfig)
