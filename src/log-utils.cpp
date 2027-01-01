@@ -17,6 +17,7 @@
 #include <algorithm>
 #include <ctime>
 #include <iostream>
+#include <iterator>
 #include <stdexcept>
 #include <string_view>
 #include <unordered_set>
@@ -111,6 +112,7 @@ namespace CU::PrivateImplementation {
     struct LogBackend {
         std::shared_ptr<spdlog::details::thread_pool> pool;
         std::shared_ptr<spdlog::async_logger> logger;
+        CULogLevel level = E_LOG_LEVEL_OFF;
     };
 
     static LogBackend init_logger() try {
@@ -122,7 +124,7 @@ namespace CU::PrivateImplementation {
 
         std::unordered_set<std::string> outputs;
         std::vector<spdlog::sink_ptr> sinks;
-        auto level = spdlog::level::off;
+        auto level = E_LOG_LEVEL_OFF;
 
         for (const auto& entry : config.loggers) {
             if (!outputs.insert(entry.output).second) {
@@ -162,7 +164,7 @@ namespace CU::PrivateImplementation {
 
             sink->set_level(threshold);
             sinks.push_back(std::move(sink));
-            level = std::min(level, threshold);
+            level = std::max(level, entry.level);
         }
 
         if (sinks.empty()) {
@@ -173,15 +175,47 @@ namespace CU::PrivateImplementation {
         auto pool = std::make_shared<spdlog::details::thread_pool>(8192, 1);
         auto logger = std::make_shared<spdlog::async_logger>(
             "common-utils", sinks.begin(), sinks.end(), pool, spdlog::async_overflow_policy::block);
-        logger->set_level(level);
-        return {std::move(pool), std::move(logger)};
+        logger->set_level(to_spdlog_level(level));
+        return {std::move(pool), std::move(logger), level};
     } catch (const std::exception& error) {
         std::cerr << "Cannot initialize logger: " << error.what() << '\n';
         return {};
     }
 
     static auto backend = init_logger();
-    spdlog::logger* g_logger = backend.logger.get();
+    std::atomic<CULogLevel> g_log_level{backend.level};
+
+    void log(CULogLevel level, const std::source_location& location, std::string_view message) {
+        backend.logger->log(
+            {
+                location.file_name(),
+                static_cast<int>(location.line()),
+                location.function_name()
+            },
+            to_spdlog_level(level),
+            { message.data(), message.size() }
+        );
+    }
+
+    void log_impl(CULogLevel level, const std::source_location& location,
+                  std::string_view format, std::format_args args) {
+        spdlog::memory_buf_t message;
+        try {
+            std::vformat_to(std::back_inserter(message), format, args);
+        } catch (const std::exception& error) {
+            std::cerr << "Cannot format log message: " << error.what() << '\n';
+            return;
+        }
+        backend.logger->log(
+            {
+                location.file_name(),
+                static_cast<int>(location.line()),
+                location.function_name()
+            },
+            to_spdlog_level(level),
+            { message.data(), message.size() }
+        );
+    }
 } // namespace CU::PrivateImplementation
 
 // MSVC's _beginthreadex can hold a reference to the DLL containing the
@@ -190,7 +224,7 @@ namespace CU::PrivateImplementation {
 // the worker never runs during unload. Break this cycle before FreeLibrary:
 // joining the worker from DLL_PROCESS_DETACH risks a loader-lock deadlock.
 void CU::shutdown_logger() noexcept {
-    PrivateImplementation::g_logger = nullptr;
+    PrivateImplementation::g_log_level.store(E_LOG_LEVEL_OFF, std::memory_order_relaxed);
     // Drain queued messages and join the worker before closing the sinks.
     PrivateImplementation::backend.pool.reset();
     PrivateImplementation::backend.logger.reset();

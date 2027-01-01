@@ -238,7 +238,7 @@ if (ENABLE_CU_LOG_UTILS)
         set_property(TARGET spdlog PROPERTY FOLDER "externals")
     endif()
     target_link_libraries(common-utils
-        PUBLIC
+        PRIVATE
             spdlog::spdlog
     )
 endif()

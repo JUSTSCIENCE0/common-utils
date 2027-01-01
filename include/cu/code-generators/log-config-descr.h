@@ -19,7 +19,7 @@ MJSON_OBJECT_BEGIN(CULoggerConfig, "Logger Configuration", nullptr)
     MJSON_FIELD(std::string, output, "Output", "Console, file, or custom output name")
     MJSON_FIELD(CULogLevel, level, "Level", "Minimum log level")
     MJSON_FIELD(std::optional<std::string>, format, "Format",
-        "spdlog line pattern, e.g. %H:%M:%S.%F [%l] %v")
+        "Log line pattern, e.g. %H:%M:%S.%F [%l] %v")
     MJSON_FIELD(std::optional<std::string>, file_path, "File Path",
         "Path with %(exe) (module name without extension), %(date) (YYYY-MM-DD), %(time) (HH-MM-SS), %(pid) at logger startup")
     MJSON_FIELD(std::optional<std::vector<CULogCustomOption>>, custom_options,

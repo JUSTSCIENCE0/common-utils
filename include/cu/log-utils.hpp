@@ -16,7 +16,10 @@ namespace CU {
 }
 #endif
 
-#include <spdlog/logger.h>
+#include <atomic>
+#include <format>
+#include <source_location>
+#include <string_view>
 
 namespace CU {
     // Drains queued messages and permanently stops logging in this module.
@@ -29,20 +32,34 @@ namespace CU {
     void shutdown_logger() noexcept;
 
     namespace PrivateImplementation {
-        extern spdlog::logger* g_logger;
+        extern std::atomic<CULogLevel> g_log_level;
+
+        static inline bool should_log(CULogLevel level) noexcept {
+            return level <= g_log_level.load(std::memory_order_relaxed);
+        }
+
+        void log_impl(CULogLevel level, const std::source_location& location,
+                      std::string_view format, std::format_args args);
+
+        void log(CULogLevel level, const std::source_location& location, std::string_view message);
+        template<typename... Args>
+            requires (sizeof...(Args) > 0)
+        inline void log(CULogLevel level, const std::source_location& location,
+                        std::format_string<Args...> format, Args&&... args) {
+            log_impl(level, location, format.get(), std::make_format_args(args...));
+        }
     }
 }
 
 #define CU_LOG_IMPL(level, ...) do { \
-    if (CU::PrivateImplementation::g_logger && CU::PrivateImplementation::g_logger->should_log(level)) { \
-        CU::PrivateImplementation::g_logger->log( \
-            spdlog::source_loc{__FILE__, __LINE__, __func__}, level, __VA_ARGS__); \
+    if (CU::PrivateImplementation::should_log(level)) { \
+        CU::PrivateImplementation::log(level, std::source_location::current(), __VA_ARGS__); \
     } \
 } while (0)
 
-#define CU_LOG_ERROR(...) CU_LOG_IMPL(spdlog::level::err, __VA_ARGS__)
-#define CU_LOG_INFO(...)  CU_LOG_IMPL(spdlog::level::info, __VA_ARGS__)
-#define CU_LOG_TRACE(...) CU_LOG_IMPL(spdlog::level::trace, __VA_ARGS__)
+#define CU_LOG_ERROR(...) CU_LOG_IMPL(E_LOG_LEVEL_ERROR, __VA_ARGS__)
+#define CU_LOG_INFO(...)  CU_LOG_IMPL(E_LOG_LEVEL_INFO, __VA_ARGS__)
+#define CU_LOG_TRACE(...) CU_LOG_IMPL(E_LOG_LEVEL_TRACE, __VA_ARGS__)
 
 #else
 
