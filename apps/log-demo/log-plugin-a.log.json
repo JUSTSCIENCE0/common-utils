@@ -1,0 +1,15 @@
+{
+    "loggers": [
+        {
+            "output": "console",
+            "level": "info",
+            "format": "[%l] %v"
+        },
+        {
+            "output": "file",
+            "level": "trace",
+            "file_path": "logs/%(exe)_%(pid).log",
+            "format": "[%l] %s:%# %v"
+        }
+    ]
+}
