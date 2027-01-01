@@ -54,6 +54,58 @@ namespace CU::PrivateImplementation {
 #endif
     }
 
+    static std::string log_pattern(std::string_view format) {
+        static constexpr std::pair<std::string_view, std::string_view> FIELDS[] = {
+            { "%(time)", "%H:%M:%S.%F" },
+            { "%(log_level)", "%l" },
+            { "%(log_level_short_code)", "%L" },
+            { "%(message)", "%v" },
+            { "%(thread_id)", "%t" },
+            { "%(process_id)", "%P" },
+            { "%(logger)", "%n" },
+            { "%(file_name)", "%s" },
+            { "%(full_path)", "%g" },
+            { "%(line_number)", "%#" },
+            { "%(function_name)", "%!" },
+            { "%(short_source_location)", "%s:%#" },
+            { "%(source_location)", "%g:%#" }
+        };
+
+        std::string pattern;
+        pattern.reserve(format.size());
+
+        while (!format.empty()) {
+            const auto pos = format.find('%');
+            pattern.append(format.substr(0, pos));
+            if (pos == std::string_view::npos)
+                break;
+            format.remove_prefix(pos);
+
+            if (format.starts_with("%%")) {
+                pattern += "%%";
+                format.remove_prefix(2);
+                continue;
+            }
+
+            if (format.starts_with("%(")) {
+                const auto field = std::ranges::find_if(FIELDS, [&](const auto& item) {
+                    return format.starts_with(item.first);
+                });
+                if (field == std::end(FIELDS)) {
+                    std::cerr << "Invalid log format: " << format << "; using default format\n";
+                    return "%+";
+                }
+                pattern += field->second;
+                format.remove_prefix(field->first.size());
+                continue;
+            }
+
+            pattern += '%';
+            format.remove_prefix(1);
+        }
+        return pattern;
+    }
+
     static inline std::filesystem::path expand_log_path(
             std::string_view pattern, const std::filesystem::path& module_name) {
         if (pattern.find("%(") == std::string_view::npos)
@@ -149,7 +201,7 @@ namespace CU::PrivateImplementation {
                 }
                 if (entry.format.has_value() && !entry.format.value().empty())
                     sink->set_pattern(log_pattern(entry.format.value()));
-                }
+            }
             catch (const std::exception& error) {
                 std::cerr << "Cannot initialize log output " << entry.output << ": " << error.what() << '\n';
                 continue;

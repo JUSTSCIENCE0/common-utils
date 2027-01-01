@@ -3,13 +3,13 @@
         {
             "output": "console",
             "level": "error",
-            "format": "[%l] %v"
+            "format": "[%(log_level)] %(message)"
         },
         {
             "output": "file",
             "level": "info",
             "file_path": "logs/%(exe)_%(pid).log",
-            "format": "[%l] %s:%# %v"
+            "format": "[%(log_level)] %(short_source_location) %(message)"
         }
     ]
 }
