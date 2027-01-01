@@ -26,6 +26,11 @@ endfunction()
 copy_log_config(log-demo)
 
 add_library(log-plugin-a MODULE plugin.cpp)
+target_compile_definitions(log-plugin-a
+    PRIVATE
+        LOG_DEMO_DYNAMIC_PLUGIN
+)
+
 add_library(log-plugin-b SHARED plugin.cpp)
 
 foreach(plugin IN ITEMS log-plugin-a log-plugin-b)

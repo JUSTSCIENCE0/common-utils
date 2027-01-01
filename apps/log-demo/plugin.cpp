@@ -12,6 +12,12 @@ CULogConfig CU::get_default_log_config() {
 #  define PLUGIN_EXPORT __attribute__((visibility("default")))
 #endif
 
+#ifdef LOG_DEMO_DYNAMIC_PLUGIN
+extern "C" PLUGIN_EXPORT void plugin_shutdown() noexcept {
+    CU::shutdown_logger();
+}
+#endif
+
 extern "C" PLUGIN_EXPORT int log_sample(int cycle) {
     int evaluations = 0;
     LOGT("{} cycle {} trace {}", PLUGIN_NAME, cycle, ++evaluations);

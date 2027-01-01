@@ -24,6 +24,11 @@ public:
 #ifdef _WIN32
         m_module = LoadLibraryW(path.c_str());
         if (m_module) {
+            shutdown = reinterpret_cast<ShutdownFunc>(GetProcAddress(m_module, "plugin_shutdown"));
+            if (!shutdown) {
+                std::cerr << "Cannot resolve plugin_shutdown: " << GetLastError() << '\n';
+                return;
+            }
             log_sample = reinterpret_cast<LogSampleFunc>(GetProcAddress(m_module, "log_sample"));
         }
         if (!log_sample) {
@@ -49,6 +54,8 @@ public:
         if (m_module) {
             std::cerr << "Unloading " << m_name << std::endl;
 #ifdef _WIN32
+            if (shutdown)
+                shutdown();
             if (!FreeLibrary(m_module)) {
                 std::cerr << "FreeLibrary failed: " << GetLastError() << '\n';
             }
@@ -78,6 +85,8 @@ public:
 private:
     const char* m_name;
 #ifdef _WIN32
+    using ShutdownFunc = void (*)() noexcept;
+    ShutdownFunc shutdown = nullptr;
     HMODULE m_module;
 #else
     void* m_module;

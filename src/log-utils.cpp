@@ -108,7 +108,12 @@ namespace CU::PrivateImplementation {
         return result;
     }
 
-    static spdlog::logger* init_logger() try {
+    struct LogBackend {
+        std::shared_ptr<spdlog::details::thread_pool> pool;
+        std::shared_ptr<spdlog::async_logger> logger;
+    };
+
+    static LogBackend init_logger() try {
         auto config_path = get_current_module_path();
         const auto module_name = config_path.stem();
         config_path.replace_extension(".log.json");
@@ -161,21 +166,34 @@ namespace CU::PrivateImplementation {
         }
 
         if (sinks.empty()) {
-            return nullptr;
+            return {};
         }
 
         // async_logger keeps only a weak reference to its module's pool.
-        static auto pool = std::make_shared<spdlog::details::thread_pool>(8192, 1);
-        static auto logger = std::make_shared<spdlog::async_logger>(
+        auto pool = std::make_shared<spdlog::details::thread_pool>(8192, 1);
+        auto logger = std::make_shared<spdlog::async_logger>(
             "common-utils", sinks.begin(), sinks.end(), pool, spdlog::async_overflow_policy::block);
         logger->set_level(level);
-        return logger.get();
+        return {std::move(pool), std::move(logger)};
     } catch (const std::exception& error) {
         std::cerr << "Cannot initialize logger: " << error.what() << '\n';
-        return nullptr;
+        return {};
     }
 
-    spdlog::logger* g_logger = init_logger();
+    static auto backend = init_logger();
+    spdlog::logger* g_logger = backend.logger.get();
 } // namespace CU::PrivateImplementation
+
+// MSVC's _beginthreadex can hold a reference to the DLL containing the
+// worker's entry point until the worker exits. FreeLibrary then releases
+// only the host's reference, so the static pool destructor that would stop
+// the worker never runs during unload. Break this cycle before FreeLibrary:
+// joining the worker from DLL_PROCESS_DETACH risks a loader-lock deadlock.
+void CU::shutdown_logger() noexcept {
+    PrivateImplementation::g_logger = nullptr;
+    // Drain queued messages and join the worker before closing the sinks.
+    PrivateImplementation::backend.pool.reset();
+    PrivateImplementation::backend.logger.reset();
+}
 
 #endif // ENABLE_CU_LOG_UTILS
